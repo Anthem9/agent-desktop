@@ -76,8 +76,7 @@ impl WindowOwnerSnapshot {
             .iter()
             .filter_map(WindowOwner::app_info)
             .collect();
-        exact(identifier, None)
-            .select(owners)
+        AppInventoryQuery::prefer_foreground(exact(identifier, None).select(owners))
             .iter()
             .map(|app| app.pid.get() as i32)
             .collect()
@@ -136,7 +135,7 @@ impl WindowOwner {
             pid: agent_desktop_core::ProcessId::try_from(self.pid).ok()?,
             bundle_id: self.bundle_id.clone(),
             process_instance: None,
-            presentation: None,
+            presentation: Some(presentation_of(self.activation_policy)),
             aliases: self.executable.iter().cloned().collect(),
         })
     }
@@ -388,3 +387,7 @@ pub(crate) use records::{require_complete, require_complete_for};
 #[cfg(test)]
 #[path = "workspace_apps_skip_tests.rs"]
 mod skip_tests;
+
+#[cfg(test)]
+#[path = "workspace_apps_matching_tests.rs"]
+mod matching_tests;

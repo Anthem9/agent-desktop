@@ -66,6 +66,20 @@ impl AppInventoryQuery<'_> {
         }
         apps
     }
+
+    /// When a matched set includes at least one foreground application, drops
+    /// background helpers that share the same name. Keeps every candidate when
+    /// none is foreground, so an accessory-only application still resolves and
+    /// multiple foreground or multiple background instances remain ambiguous.
+    pub fn prefer_foreground(mut apps: Vec<AppInfo>) -> Vec<AppInfo> {
+        if apps
+            .iter()
+            .any(|app| app.presentation == Some(crate::AppPresentation::Foreground))
+        {
+            apps.retain(|app| app.presentation == Some(crate::AppPresentation::Foreground));
+        }
+        apps
+    }
 }
 
 #[cfg(test)]

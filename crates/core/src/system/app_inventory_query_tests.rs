@@ -185,3 +185,62 @@ fn an_alias_answers_every_query_that_takes_an_identifier() {
     assert!(apps[0].matches_identifier("calculator"));
     assert!(!apps[0].is_named("calculator"));
 }
+
+fn presented(pid: u32, name: &str, presentation: Option<crate::AppPresentation>) -> AppInfo {
+    AppInfo {
+        presentation,
+        ..record(pid, name, &[])
+    }
+}
+
+#[test]
+fn prefer_foreground_selects_regular_apps_over_background_and_unclassified_helpers() {
+    use crate::AppPresentation::{Background, Foreground};
+
+    let mixed = vec![
+        presented(10, "Browser", Some(Foreground)),
+        presented(11, "Browser", Some(Background)),
+        presented(12, "Browser", Some(Background)),
+        presented(13, "Browser", None),
+    ];
+    assert_eq!(pids(&AppInventoryQuery::prefer_foreground(mixed)), vec![10]);
+
+    let two_regular = vec![
+        presented(10, "Browser", Some(Foreground)),
+        presented(11, "Browser", Some(Foreground)),
+        presented(12, "Browser", Some(Background)),
+    ];
+    assert_eq!(
+        pids(&AppInventoryQuery::prefer_foreground(two_regular)),
+        vec![10, 11]
+    );
+}
+
+#[test]
+fn prefer_foreground_preserves_candidates_when_no_foreground_app_matches() {
+    use crate::AppPresentation::Background;
+
+    assert_eq!(
+        pids(&AppInventoryQuery::prefer_foreground(vec![presented(
+            20,
+            "Palette",
+            Some(Background),
+        )])),
+        vec![20]
+    );
+    assert_eq!(
+        pids(&AppInventoryQuery::prefer_foreground(vec![
+            presented(20, "Palette", Some(Background)),
+            presented(21, "Palette", Some(Background)),
+        ])),
+        vec![20, 21]
+    );
+    assert_eq!(
+        pids(&AppInventoryQuery::prefer_foreground(vec![
+            presented(30, "Tool", None),
+            presented(31, "Tool", None),
+        ])),
+        vec![30, 31]
+    );
+    assert!(AppInventoryQuery::prefer_foreground(Vec::new()).is_empty());
+}
