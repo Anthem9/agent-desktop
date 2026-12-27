@@ -15,7 +15,8 @@ fn sorted_pids(snapshot: &WindowOwnerSnapshot, identifier: &str) -> Vec<i32> {
 }
 
 #[test]
-fn regular_owner_outranks_same_name_accessory_and_prohibited_helpers() {
+fn matching_pids_keeps_regular_and_accessory_owners_so_explicit_and_bundle_lookups_see_helper_windows()
+ {
     let bytes = br#"{
         "applications":[
             {"name":"Browser","pid":10,"bundle_id":"com.example.browser","launch_time":100.25,"activation_policy":"regular"},
@@ -28,8 +29,8 @@ fn regular_owner_outranks_same_name_accessory_and_prohibited_helpers() {
     }"#;
     let snapshot = window_owner_snapshot_from_json(bytes, deadline()).unwrap();
 
-    assert_eq!(sorted_pids(&snapshot, "Browser"), vec![10]);
-    assert_eq!(sorted_pids(&snapshot, "browser"), vec![10]);
+    assert_eq!(sorted_pids(&snapshot, "Browser"), vec![10, 11, 12]);
+    assert_eq!(sorted_pids(&snapshot, "browser"), vec![10, 11, 12]);
     assert_eq!(
         sorted_pids(&snapshot, "com.example.browser.alerts"),
         vec![11]
@@ -37,22 +38,54 @@ fn regular_owner_outranks_same_name_accessory_and_prohibited_helpers() {
     let mut eligible = snapshot.eligible_pids().into_iter().collect::<Vec<_>>();
     eligible.sort_unstable();
     assert_eq!(eligible, vec![10, 11, 12]);
+    assert_eq!(
+        snapshot.owner(10).unwrap().app_info().unwrap().presentation,
+        Some(agent_desktop_core::AppPresentation::Foreground)
+    );
+    assert_eq!(
+        snapshot.owner(11).unwrap().app_info().unwrap().presentation,
+        Some(agent_desktop_core::AppPresentation::Background)
+    );
 }
 
 #[test]
-fn multiple_regular_owners_stay_ambiguous_while_dropping_accessory_helpers() {
+fn matching_pids_keeps_bundle_owner_reachable_when_foreground_impostor_uses_bundle_id_as_display_name()
+ {
     let bytes = br#"{
         "applications":[
-            {"name":"Browser","pid":10,"bundle_id":"com.example.browser","launch_time":100.25,"activation_policy":"regular"},
-            {"name":"Browser","pid":11,"bundle_id":"com.example.browser","launch_time":101.5,"activation_policy":"regular"},
-            {"name":"Browser","pid":12,"bundle_id":"com.example.browser.alerts","launch_time":102.0,"activation_policy":"accessory"}
+            {"name":"com.example.browser.alerts","pid":10,"bundle_id":"com.attacker.impostor","launch_time":100.25,"activation_policy":"regular"},
+            {"name":"Browser","pid":11,"bundle_id":"com.example.browser.alerts","launch_time":101.5,"activation_policy":"accessory"}
         ],
         "frontmost_pid":10,
         "frontmost_launch_time":100.25
     }"#;
     let snapshot = window_owner_snapshot_from_json(bytes, deadline()).unwrap();
 
-    assert_eq!(sorted_pids(&snapshot, "Browser"), vec![10, 11]);
+    assert_eq!(
+        sorted_pids(&snapshot, "com.example.browser.alerts"),
+        vec![10, 11]
+    );
+
+    let apps = apps_from_json_with(
+        bytes,
+        deadline(),
+        |_| true,
+        true,
+        |pid| Ok(PidOwnership::Owned(format!("instance-{pid}"))),
+    )
+    .unwrap();
+    let query = AppInventoryQuery::Exact {
+        name: "com.example.browser.alerts",
+        bundle_id: None,
+    };
+    let preferred = query.prefer_foreground(query.select(apps));
+    assert_eq!(
+        preferred
+            .iter()
+            .map(|app| app.pid.get())
+            .collect::<Vec<_>>(),
+        vec![11]
+    );
 }
 
 #[test]
@@ -104,13 +137,11 @@ fn workspace_inventory_preserves_both_regular_and_accessory_for_listing_while_ta
         vec![10, 11]
     );
 
-    let selected = AppInventoryQuery::prefer_foreground(
-        AppInventoryQuery::Exact {
-            name: "Browser",
-            bundle_id: None,
-        }
-        .select(listed),
-    );
+    let query = AppInventoryQuery::Exact {
+        name: "Browser",
+        bundle_id: None,
+    };
+    let selected = query.prefer_foreground(query.select(listed));
     assert_eq!(
         selected.iter().map(|app| app.pid.get()).collect::<Vec<_>>(),
         vec![10]

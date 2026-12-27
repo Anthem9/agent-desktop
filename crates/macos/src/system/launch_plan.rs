@@ -217,7 +217,7 @@ pub(crate) fn select_launch_apps(
         .any(|app| super::launch_workspace::holds_bundle_id(app, id));
     let pin = requires_bundle_id_match(id, has_documents, installed_bundle_id, running);
     let query = launch_query(id, pin);
-    let selected = agent_desktop_core::AppInventoryQuery::prefer_foreground(query.select(apps));
+    let selected = query.prefer_foreground(query.select(apps));
     (query, selected)
 }
 

@@ -76,7 +76,8 @@ impl WindowOwnerSnapshot {
             .iter()
             .filter_map(WindowOwner::app_info)
             .collect();
-        AppInventoryQuery::prefer_foreground(exact(identifier, None).select(owners))
+        exact(identifier, None)
+            .select(owners)
             .iter()
             .map(|app| app.pid.get() as i32)
             .collect()

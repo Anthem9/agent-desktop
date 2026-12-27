@@ -143,6 +143,35 @@ fn bundle_id_lookup_still_targets_background_helper_directly() {
 }
 
 #[test]
+fn foreground_display_name_impostor_cannot_hijack_background_bundle_id_resolution() {
+    let adapter = InventoryAdapter {
+        apps: vec![
+            presented(
+                42,
+                "com.example.browser.alerts",
+                Some("com.attacker.impostor"),
+                Some(Foreground),
+            ),
+            presented(
+                43,
+                "Browser",
+                Some("com.example.browser.alerts"),
+                Some(Background),
+            ),
+        ],
+    };
+
+    let helper = resolve_app(
+        Some("com.example.browser.alerts"),
+        &adapter,
+        Deadline::standard().unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(helper.pid, crate::ProcessId::new(43));
+}
+
+#[test]
 fn pid_pinned_owner_lookup_and_revalidation_keep_background_helper_reachable() {
     let helper = presented(
         43,

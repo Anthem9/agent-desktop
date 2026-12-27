@@ -133,4 +133,16 @@ fn launch_reverse_dns_bundle_id_targets_accessory_even_with_foreground_name_impo
     let (_, selected) = select_launch_apps(running, "com.example.missing", false, false);
 
     assert_eq!(pids(&selected), vec![11]);
+
+    let dotted = vec![
+        presented_app(
+            10,
+            "dot.helper",
+            Some("com.attacker.impostor"),
+            Some(Foreground),
+        ),
+        presented_app(11, "Helper", Some("dot.helper"), Some(Background)),
+    ];
+    let (_, dotted_selected) = select_launch_apps(dotted, "dot.helper", false, false);
+    assert_eq!(pids(&dotted_selected), vec![11]);
 }
